@@ -50,11 +50,23 @@ Cientistas **não programadores**: mestrandos, doutorandos e pesquisadores.
 - [ ] **Fase 5**: funções de escrita (suporte para uma frase, matriz de literatura, rascunho de discussão).
 - [ ] **Fase 6**: empacotar e distribuir (Windows primeiro, depois Mac).
 
+## Estrutura do código
+
+- `refchat/`: pacote principal. `config.py` (caminhos), `auth.py` (login OAuth + token salvo em
+  `dados/token.json`, com refresh), `mendeley.py` (API: paginação, 401/429, download),
+  `database.py` (SQLite em `dados/biblioteca.sqlite`), `pdf_text.py` (PyMuPDF, texto por página),
+  `matching.py` (PDF local → referência por DOI ou título), `sync.py` (sincronização + relatório).
+- Cada PDF é identificado pelo SHA-1 do conteúdo (o `filehash` do Mendeley); tabela `pages` guarda
+  o texto com o número da página (base para as citações). Status do PDF: `ok`, `scanned`, `error`.
+- Scripts das fases na raiz: `fase0_teste_mendeley.py`, `fase1_sincronizar.py`.
+
 ## Convenções
 
 - Código e comentários podem ser em inglês ou português; **textos para o usuário sempre em português**.
 - Segredos (Client ID/Secret, chaves de API) ficam em `.env`, nunca no git.
 - Dados do usuário (PDFs, índices, tokens) ficam em `dados/`, que fica fora do git.
-- O desenvolvedor é iniciante e usa Windows para testar: priorizar código simples e
-  compatível com Windows (usar `pathlib`, evitar comandos só de Linux).
+- O desenvolvedor é iniciante. **Desenvolve no Linux**; o Windows fica para testar o app
+  (um teste rápido ao fim da Fase 4 e o teste completo na Fase 6). Instruções de uso no dia a dia:
+  comandos de Linux. O código continua compatível com Windows (usar `pathlib`, `encoding="utf-8"`
+  ao abrir arquivos, nada de comandos só de Linux dentro do programa).
 - Testar sempre com uma biblioteca pequena (~20 artigos) antes de escalar.
