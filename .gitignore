@@ -1,0 +1,16 @@
+# Segredos
+.env
+
+# Dados do usuário (PDFs, índices, tokens)
+dados/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build
+build/
+dist/
+*.spec

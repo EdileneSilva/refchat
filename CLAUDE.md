@@ -1,0 +1,60 @@
+# RefChat (nome provisório)
+
+App desktop que conecta a biblioteca do **Mendeley Reference Manager** a uma IA, para o
+pesquisador conversar com as próprias referências: tirar dúvidas, encontrar suporte para
+afirmações, comparar artigos e rascunhar a discussão. A IA responde **somente** com base na
+biblioteca do usuário e sempre cita a fonte (Autor, ano, página).
+
+## Público-alvo
+
+Cientistas **não programadores**: mestrandos, doutorandos e pesquisadores.
+- Nada de terminal, `pip` ou arquivo de configuração para o usuário final.
+- Instalação com dois cliques (`.exe` no Windows, `.app` no Mac).
+- Mensagens de erro em linguagem humana, em português.
+
+## Decisões tomadas
+
+| Tema | Decisão | Motivo |
+|---|---|---|
+| Onde roda | **App local** (desktop) | PDFs ficam no PC do usuário; sem servidor, login ou custo de infraestrutura |
+| IA | **LLM na nuvem via API** (Claude e/ou OpenAI), com o usuário colando a própria chave | Qualidade de resposta; "offline" significa apenas "só usa a base do usuário" |
+| Embeddings | **Locais** com `fastembed` (leve, sem GPU nem PyTorch); modelo multilíngue (PT + EN) | Indexar 2.000 artigos sem custo |
+| Banco vetorial | ChromaDB ou LanceDB (arquivo local) + SQLite para metadados | Sem servidor |
+| Interface | **Flet** (Python, gera app desktop nativo) | Fácil de empacotar; o Streamlit é ruim para distribuir |
+| Fonte das referências | **API oficial do Mendeley** (OAuth, fluxo *Authorization code*) | O Reference Manager não tem banco local |
+| PDFs sem cópia na nuvem | Usuário aponta uma pasta local; casamento por DOI ou título | Mendeley limita a 2 GB, então muitos PDFs não estão na nuvem |
+| Registro do app no Mendeley | **Um app registrado pelo desenvolvedor**, embutido no programa | O usuário final só clica em "Entrar com Mendeley" |
+| Limite de escala | até ~2.000 referências por usuário | |
+| Linguagem | Python | |
+
+## Fatos sobre a API do Mendeley (verificados em 12/2026)
+
+- Registro gratuito em https://dev.mendeley.com/myapps.html; escolher *Authorization code*.
+  Redirect: `http://localhost:8585/callback`.
+- OAuth: `https://api.mendeley.com/oauth/authorize` e `https://api.mendeley.com/oauth/token`.
+- `GET /documents` (paginação pelo header `Link`, `rel="next"`, limit máx. 500).
+- `GET /files` lista os arquivos (cada um com `document_id`); `GET /files/{id}` redireciona
+  para o download.
+- Rate limit por usuário: sincronizar com calma e mostrar progresso.
+- Referência de implementação: projeto `mendeley-mcp` (github.com/pallaprolus/mendeley-mcp).
+- PDFs escaneados não têm texto: precisam de OCR (fora do MVP; só avisar o usuário).
+
+## Roadmap
+
+- [ ] **Fase 0**: testar a API (login, listar referências, contar quantas têm PDF, baixar 1 PDF).
+      Script: `fase0_teste_mendeley.py`. ← **ESTAMOS AQUI**
+- [ ] **Fase 1**: sincronização completa (metadados + PDFs) com atualização incremental; extrair texto (PyMuPDF).
+- [ ] **Fase 2**: dividir em trechos, gerar embeddings, salvar no banco vetorial, busca pelo terminal.
+- [ ] **Fase 3**: ligar no LLM; respostas com citação (Autor, ano, p. X) e trecho original.
+- [ ] **Fase 4**: interface Flet (assistente de primeiro uso, chat, botão de atualizar).
+- [ ] **Fase 5**: funções de escrita (suporte para uma frase, matriz de literatura, rascunho de discussão).
+- [ ] **Fase 6**: empacotar e distribuir (Windows primeiro, depois Mac).
+
+## Convenções
+
+- Código e comentários podem ser em inglês ou português; **textos para o usuário sempre em português**.
+- Segredos (Client ID/Secret, chaves de API) ficam em `.env`, nunca no git.
+- Dados do usuário (PDFs, índices, tokens) ficam em `dados/`, que fica fora do git.
+- O desenvolvedor é iniciante e usa Windows para testar: priorizar código simples e
+  compatível com Windows (usar `pathlib`, evitar comandos só de Linux).
+- Testar sempre com uma biblioteca pequena (~20 artigos) antes de escalar.
