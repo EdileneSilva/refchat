@@ -1,19 +1,21 @@
 """
-Fase 0 - Teste da API do Mendeley.
+Phase 0 - Mendeley API test.
 
-O que este script faz:
-  1. Abre o navegador para você fazer login no Mendeley.
-  2. Lista todas as referências da sua biblioteca.
-  3. Conta quantas têm PDF salvo na nuvem do Mendeley.
-  4. Baixa 1 PDF de exemplo para dados/teste/.
-  5. Salva um relatório CSV com as referências SEM PDF.
+What this script does:
+  1. Opens the browser so you can log in to Mendeley.
+  2. Lists every reference in your library.
+  3. Counts how many have a PDF stored in the Mendeley cloud.
+  4. Downloads 1 sample PDF to dados/teste/.
+  5. Saves a CSV report with the references that have NO PDF.
 
-Antes de rodar:
-  - Copie .env.example para .env e preencha MENDELEY_CLIENT_ID e MENDELEY_CLIENT_SECRET.
+Before running:
+  - Copy .env.example to .env and fill in MENDELEY_CLIENT_ID and MENDELEY_CLIENT_SECRET.
   - pip install -r requirements.txt
 
-Rodar:
+Run:
   python fase0_teste_mendeley.py
+
+Note: messages shown to the user stay in Portuguese (see CLAUDE.md).
 """
 
 import csv
@@ -21,7 +23,6 @@ import os
 import re
 import secrets
 import sys
-import threading
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -33,17 +34,17 @@ from dotenv import load_dotenv
 API = "https://api.mendeley.com"
 REDIRECT_PORT = 8585
 REDIRECT_URI = f"http://localhost:{REDIRECT_PORT}/callback"
-PASTA_DADOS = Path(__file__).parent / "dados" / "teste"
+DATA_DIR = Path(__file__).parent / "dados" / "teste"
 
 
 # ---------------------------------------------------------------------------
 # 1. Login (OAuth "Authorization code")
 # ---------------------------------------------------------------------------
 
-def fazer_login(client_id: str, client_secret: str) -> str:
-    """Abre o navegador, espera o Mendeley devolver o código e troca por um token."""
+def login(client_id: str, client_secret: str) -> str:
+    """Open the browser, wait for Mendeley to send back the code and exchange it for a token."""
     state = secrets.token_urlsafe(16)
-    resultado = {}
+    result = {}
 
     class Callback(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -53,9 +54,9 @@ def fazer_login(client_id: str, client_secret: str) -> str:
                 self.end_headers()
                 return
             params = urllib.parse.parse_qs(url.query)
-            resultado["code"] = params.get("code", [None])[0]
-            resultado["state"] = params.get("state", [None])[0]
-            resultado["error"] = params.get("error", [None])[0]
+            result["code"] = params.get("code", [None])[0]
+            result["state"] = params.get("state", [None])[0]
+            result["error"] = params.get("error", [None])[0]
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -63,13 +64,13 @@ def fazer_login(client_id: str, client_secret: str) -> str:
                 "<h2>Pronto! Pode fechar esta aba e voltar ao programa.</h2>".encode("utf-8")
             )
 
-        def log_message(self, *args):  # silencia o log do servidor
+        def log_message(self, *args):  # silence the server log
             pass
 
-    servidor = HTTPServer(("localhost", REDIRECT_PORT), Callback)
-    servidor.timeout = 1
+    server = HTTPServer(("localhost", REDIRECT_PORT), Callback)
+    server.timeout = 1
 
-    url_login = f"{API}/oauth/authorize?" + urllib.parse.urlencode({
+    login_url = f"{API}/oauth/authorize?" + urllib.parse.urlencode({
         "client_id": client_id,
         "redirect_uri": REDIRECT_URI,
         "response_type": "code",
@@ -77,74 +78,74 @@ def fazer_login(client_id: str, client_secret: str) -> str:
         "state": state,
     })
     print("Abrindo o navegador para login no Mendeley...")
-    print(f"(Se não abrir sozinho, copie este link no navegador:)\n{url_login}\n")
-    webbrowser.open(url_login)
+    print(f"(Se não abrir sozinho, copie este link no navegador:)\n{login_url}\n")
+    webbrowser.open(login_url)
 
-    # Espera até 5 minutos pelo retorno do navegador
+    # Wait up to 5 minutes for the browser to come back
     for _ in range(300):
-        servidor.handle_request()
-        if "code" in resultado or resultado.get("error"):
+        server.handle_request()
+        if "code" in result or result.get("error"):
             break
-    servidor.server_close()
+    server.server_close()
 
-    if resultado.get("error"):
-        sys.exit(f"O Mendeley recusou o login: {resultado['error']}")
-    if not resultado.get("code"):
+    if result.get("error"):
+        sys.exit(f"O Mendeley recusou o login: {result['error']}")
+    if not result.get("code"):
         sys.exit("Não recebi resposta do login a tempo. Tente de novo.")
-    if resultado.get("state") != state:
+    if result.get("state") != state:
         sys.exit("Resposta de login inválida (state não confere). Tente de novo.")
 
-    resposta = requests.post(
+    response = requests.post(
         f"{API}/oauth/token",
         data={
             "grant_type": "authorization_code",
-            "code": resultado["code"],
+            "code": result["code"],
             "redirect_uri": REDIRECT_URI,
         },
         auth=(client_id, client_secret),
         timeout=30,
     )
-    if resposta.status_code != 200:
-        sys.exit(f"Erro ao obter o token ({resposta.status_code}): {resposta.text}")
+    if response.status_code != 200:
+        sys.exit(f"Erro ao obter o token ({response.status_code}): {response.text}")
     print("Login feito com sucesso!\n")
-    return resposta.json()["access_token"]
+    return response.json()["access_token"]
 
 
 # ---------------------------------------------------------------------------
-# 2. Chamadas à API com paginação
+# 2. API calls with pagination
 # ---------------------------------------------------------------------------
 
-def buscar_todas_paginas(sessao: requests.Session, url: str, params: dict, accept: str) -> list:
-    """Segue o header Link rel="next" até acabar."""
-    itens = []
-    proxima = url
-    while proxima:
-        r = sessao.get(proxima, params=params, headers={"Accept": accept}, timeout=60)
+def fetch_all_pages(session: requests.Session, url: str, params: dict, accept: str) -> list:
+    """Follow the Link rel="next" header until there are no more pages."""
+    items = []
+    next_url = url
+    while next_url:
+        r = session.get(next_url, params=params, headers={"Accept": accept}, timeout=60)
         if r.status_code != 200:
-            sys.exit(f"Erro na API ({r.status_code}) em {proxima}: {r.text[:300]}")
-        itens.extend(r.json())
-        print(f"  ... {len(itens)} itens carregados", end="\r")
-        proxima = r.links.get("next", {}).get("url")
-        params = None  # a URL "next" já traz os parâmetros
+            sys.exit(f"Erro na API ({r.status_code}) em {next_url}: {r.text[:300]}")
+        items.extend(r.json())
+        print(f"  ... {len(items)} itens carregados", end="\r")
+        next_url = r.links.get("next", {}).get("url")
+        params = None  # the "next" URL already carries the parameters
     print()
-    return itens
+    return items
 
 
-def nome_arquivo_seguro(texto: str) -> str:
-    texto = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", texto)  # caracteres proibidos no Windows
-    return texto.strip()[:120] or "arquivo"
+def safe_filename(text: str) -> str:
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", text)  # characters forbidden on Windows
+    return text.strip()[:120] or "arquivo"
 
 
-def descrever(doc: dict) -> str:
-    autores = doc.get("authors") or []
-    primeiro = autores[0].get("last_name", "?") if autores else "?"
-    if len(autores) > 1:
-        primeiro += " et al."
-    return f"{primeiro} ({doc.get('year', 's.d.')}) - {doc.get('title', '(sem título)')}"
+def describe(doc: dict) -> str:
+    authors = doc.get("authors") or []
+    first = authors[0].get("last_name", "?") if authors else "?"
+    if len(authors) > 1:
+        first += " et al."
+    return f"{first} ({doc.get('year', 's.d.')}) - {doc.get('title', '(sem título)')}"
 
 
 # ---------------------------------------------------------------------------
-# Programa principal
+# Main program
 # ---------------------------------------------------------------------------
 
 def main():
@@ -154,58 +155,58 @@ def main():
     if not client_id or not client_secret:
         sys.exit("Preencha MENDELEY_CLIENT_ID e MENDELEY_CLIENT_SECRET no arquivo .env")
 
-    token = fazer_login(client_id, client_secret)
-    sessao = requests.Session()
-    sessao.headers["Authorization"] = f"Bearer {token}"
+    token = login(client_id, client_secret)
+    session = requests.Session()
+    session.headers["Authorization"] = f"Bearer {token}"
 
     print("Buscando referências...")
-    documentos = buscar_todas_paginas(
-        sessao, f"{API}/documents", {"limit": 500, "view": "bib"},
+    documents = fetch_all_pages(
+        session, f"{API}/documents", {"limit": 500, "view": "bib"},
         "application/vnd.mendeley-document.1+json",
     )
 
     print("Buscando arquivos anexados...")
-    arquivos = buscar_todas_paginas(
-        sessao, f"{API}/files", {"limit": 500},
+    files = fetch_all_pages(
+        session, f"{API}/files", {"limit": 500},
         "application/vnd.mendeley-file.1+json",
     )
 
-    pdfs = [a for a in arquivos if a.get("mime_type") == "application/pdf"]
-    docs_com_pdf = {a["document_id"] for a in pdfs}
-    sem_pdf = [d for d in documentos if d["id"] not in docs_com_pdf]
+    pdfs = [f for f in files if f.get("mime_type") == "application/pdf"]
+    docs_with_pdf = {f["document_id"] for f in pdfs}
+    without_pdf = [d for d in documents if d["id"] not in docs_with_pdf]
 
-    total = len(documentos)
-    com = total - len(sem_pdf)
+    total = len(documents)
+    with_pdf = total - len(without_pdf)
     print("\n================ RESULTADO ================")
     print(f"Referências na biblioteca : {total}")
     if total:
-        print(f"Com PDF na nuvem          : {com} ({com / total:.0%})")
-        print(f"Sem PDF na nuvem          : {len(sem_pdf)} ({len(sem_pdf) / total:.0%})")
-    print(f"Arquivos anexados (todos) : {len(arquivos)}  |  PDFs: {len(pdfs)}")
+        print(f"Com PDF na nuvem          : {with_pdf} ({with_pdf / total:.0%})")
+        print(f"Sem PDF na nuvem          : {len(without_pdf)} ({len(without_pdf) / total:.0%})")
+    print(f"Arquivos anexados (todos) : {len(files)}  |  PDFs: {len(pdfs)}")
     print("===========================================\n")
 
-    PASTA_DADOS.mkdir(parents=True, exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Relatório das referências sem PDF
-    relatorio = PASTA_DADOS / "referencias_sem_pdf.csv"
-    with open(relatorio, "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig abre bem no Excel
+    # Report of references without a PDF
+    report = DATA_DIR / "referencias_sem_pdf.csv"
+    with open(report, "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig opens cleanly in Excel
         w = csv.writer(f, delimiter=";")
         w.writerow(["id", "ano", "titulo", "doi"])
-        for d in sem_pdf:
+        for d in without_pdf:
             w.writerow([d["id"], d.get("year", ""), d.get("title", ""),
                         (d.get("identifiers") or {}).get("doi", "")])
-    print(f"Lista de referências sem PDF salva em: {relatorio}")
+    print(f"Lista de referências sem PDF salva em: {report}")
 
-    # Baixar 1 PDF de exemplo
+    # Download 1 sample PDF
     if pdfs:
-        arquivo = pdfs[0]
-        doc = next((d for d in documentos if d["id"] == arquivo["document_id"]), {})
-        print(f"\nBaixando PDF de exemplo: {descrever(doc)}")
-        r = sessao.get(f"{API}/files/{arquivo['id']}", timeout=120)  # segue o redirecionamento
+        file = pdfs[0]
+        doc = next((d for d in documents if d["id"] == file["document_id"]), {})
+        print(f"\nBaixando PDF de exemplo: {describe(doc)}")
+        r = session.get(f"{API}/files/{file['id']}", timeout=120)  # follows the redirect
         if r.status_code == 200 and r.content[:4] == b"%PDF":
-            destino = PASTA_DADOS / nome_arquivo_seguro(arquivo.get("file_name") or "exemplo.pdf")
-            destino.write_bytes(r.content)
-            print(f"PDF salvo em: {destino} ({len(r.content) / 1024:.0f} KB)")
+            target = DATA_DIR / safe_filename(file.get("file_name") or "exemplo.pdf")
+            target.write_bytes(r.content)
+            print(f"PDF salvo em: {target} ({len(r.content) / 1024:.0f} KB)")
         else:
             print(f"Não consegui baixar o PDF ({r.status_code}): {r.text[:200]}")
     else:

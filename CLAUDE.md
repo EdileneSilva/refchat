@@ -41,9 +41,9 @@ Cientistas **não programadores**: mestrandos, doutorandos e pesquisadores.
 
 ## Roadmap
 
-- [ ] **Fase 0**: testar a API (login, listar referências, contar quantas têm PDF, baixar 1 PDF).
-      Script: `fase0_teste_mendeley.py`. ← **ESTAMOS AQUI**
-- [ ] **Fase 1**: sincronização completa (metadados + PDFs) com atualização incremental; extrair texto (PyMuPDF).
+- [x] **Fase 0**: testar a API (login, listar referências, contar quantas têm PDF, baixar 1 PDF).
+      Script: `fase0_teste_mendeley.py`. Concluída em 08/12/2026.
+- [ ] **Fase 1**: sincronização completa (metadados + PDFs) com atualização incremental; extrair texto (PyMuPDF). ← **ESTAMOS AQUI**
 - [ ] **Fase 2**: dividir em trechos, gerar embeddings, salvar no banco vetorial, busca pelo terminal.
 - [ ] **Fase 3**: ligar no LLM; respostas com citação (Autor, ano, p. X) e trecho original.
 - [ ] **Fase 4**: interface Flet (assistente de primeiro uso, chat, botão de atualizar).
