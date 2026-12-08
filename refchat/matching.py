@@ -16,6 +16,15 @@ def normalize(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
+def compact(text: str) -> str:
+    """normalize() without any spaces: 'Effects ofmicellar cata-\nlysis' -> 'effectsofmicellarcatalysis'.
+
+    Titles in Mendeley sometimes lose spaces ("ofmicellar"), and PDFs break words
+    at line ends ("cata-\nlysis"). Ignoring spaces makes both cases match.
+    """
+    return normalize(text).replace(" ", "")
+
+
 def clean_doi(doi: str) -> str:
     doi = doi.strip().lower()
     doi = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:\s*)", "", doi)
@@ -26,7 +35,7 @@ class Matcher:
     def __init__(self, documents):
         """documents: rows with 'id', 'title' and 'doi' (from database.all_documents)."""
         self.by_doi = {clean_doi(d["doi"]): d["id"] for d in documents if d["doi"]}
-        titles = [(normalize(d["title"] or ""), d["id"]) for d in documents]
+        titles = [(compact(d["title"] or ""), d["id"]) for d in documents]
         # longest titles first, so "Deep learning for X" wins over "Deep learning"
         self.titles = sorted(
             (t for t in titles if len(t[0]) >= MIN_TITLE_LENGTH), key=lambda t: -len(t[0])
@@ -46,10 +55,9 @@ class Matcher:
 
         # 2. Title: the reference title appears in the metadata or the first 2 pages
         #    (the first page is sometimes a cover page).
-        head = " ".join(pages[:2]).replace("-\n", "")  # rejoin words hyphenated at line breaks
-        haystack = f" {normalize(metadata_title)} {normalize(head)} "
+        haystack = f"{compact(metadata_title)} {compact(' '.join(pages[:2]))}"
         for title, doc_id in self.titles:
-            if f" {title} " in haystack:
+            if title in haystack:
                 return doc_id, "title"
 
         return None, None

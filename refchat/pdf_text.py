@@ -37,7 +37,7 @@ def extract(path: Path) -> PdfText:
 
 
 def file_sha1(path: Path) -> str:
-    """SHA-1 of the file content (same algorithm Mendeley uses for "filehash")."""
+    """SHA-1 of the file content: identifies a PDF even if it is renamed or moved."""
     h = hashlib.sha1()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):

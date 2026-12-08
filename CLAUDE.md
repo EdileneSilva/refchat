@@ -37,6 +37,8 @@ Cientistas **não programadores**: mestrandos, doutorandos e pesquisadores.
   para o download.
 - Rate limit por usuário: sincronizar com calma e mostrar progresso.
 - Referência de implementação: projeto `mendeley-mcp` (github.com/pallaprolus/mendeley-mcp).
+- O campo `filehash` de `/files` **não** é o SHA-1 (nem MD5/SHA-256) do PDF baixado: não serve para
+  comparar com arquivos locais. Campos vazios (ex.: `authors`) vêm **ausentes** no JSON.
 - PDFs escaneados não têm texto: precisam de OCR (fora do MVP; só avisar o usuário).
 
 ## Roadmap
@@ -56,8 +58,10 @@ Cientistas **não programadores**: mestrandos, doutorandos e pesquisadores.
   `dados/token.json`, com refresh), `mendeley.py` (API: paginação, 401/429, download),
   `database.py` (SQLite em `dados/biblioteca.sqlite`), `pdf_text.py` (PyMuPDF, texto por página),
   `matching.py` (PDF local → referência por DOI ou título), `sync.py` (sincronização + relatório).
-- Cada PDF é identificado pelo SHA-1 do conteúdo (o `filehash` do Mendeley); tabela `pages` guarda
+- Cada PDF é identificado pelo SHA-1 do conteúdo, calculado por nós; `mendeley_files` liga cada
+  arquivo do Mendeley (file id) ao SHA-1 (duplicatas de referência podem dividir um PDF). Tabela `pages` guarda
   o texto com o número da página (base para as citações). Status do PDF: `ok`, `scanned`, `error`.
+- `PRAGMA user_version` = versão do esquema; se mudar, o banco é recriado (mantém `settings`).
 - Scripts das fases na raiz: `fase0_teste_mendeley.py`, `fase1_sincronizar.py`.
 
 ## Convenções

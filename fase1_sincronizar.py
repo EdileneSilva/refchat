@@ -33,7 +33,7 @@ from refchat.sync import print_report, sync_local_folder, sync_mendeley
 
 def main():
     parser = argparse.ArgumentParser(description="Sincroniza a biblioteca do Mendeley.")
-    parser.add_argument("--pasta", help="pasta do computador com PDFs dos artigos")
+    parser.add_argument("--pasta", nargs="?", const="", help="pasta do computador com PDFs dos artigos")
     parser.add_argument("--novo-login", action="store_true", help="entrar no Mendeley de novo")
     args = parser.parse_args()
 
@@ -64,6 +64,11 @@ def main():
 
 def _choose_folder(conn, folder_arg: str | None) -> Path | None:
     """Use the folder given now, or the one remembered from a previous run."""
+    if folder_arg == "":
+        raise ConfigError(
+            "Faltou dizer qual pasta. Exemplo: python fase1_sincronizar.py --pasta ~/Documentos/Artigos\n"
+            '(Se o caminho tiver espaços, use aspas: --pasta "~/Meus Artigos")'
+        )
     if folder_arg:
         folder = Path(folder_arg).expanduser().resolve()
         if not folder.is_dir():
